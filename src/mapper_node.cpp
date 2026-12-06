@@ -32,6 +32,7 @@ public:
                                                                                           params->isMapping, params->saveMapCellsOnHardDrive, params->imuToLidar,
                                                                                           params->reconstructContinuousTrajectory, params->linearVelocityNoise));
 
+        transformation = PM::get().TransformationRegistrar.create("RigidTransformation");
         robotToMap = PM::Matrix::Identity(4, 4);
         sensorVelocity = Eigen::Matrix<float, 3, 1>::Zero();
         initialRobotPoseIsSet.store(false);
@@ -61,6 +62,7 @@ private:
 
     std::unique_ptr<NodeParameters> params;
     std::unique_ptr<norlab_icp_mapper::Mapper> mapper;
+    std::shared_ptr<PM::Transformation> transformation;
     std::vector<StampedState> imuTrajectory;
     PM::TransformationParameters robotToMap;
     std::atomic_bool initialRobotPoseIsSet;
@@ -240,7 +242,7 @@ private:
         const PM::TransformationParameters& sensorToMapAtEndOfScan = mapper->getPose();
         sensorVelocity = mapper->getVelocity();
 
-        robotToMap = sensorToMapAtEndOfScan * sensorToRobot.inverse();
+        robotToMap = transformation->correctParameters(sensorToMapAtEndOfScan * sensorToRobot.inverse());
 
         appendToImuTrajectory(mapper->getIntraScanTrajectory(), params->imuToLidar, cloudImuMeasurements);
 
