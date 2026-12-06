@@ -1,6 +1,13 @@
 # norlab_icp_mapper_ros
 A bridge between norlab_icp_mapper and ROS.
 
+## lio-bench branch
+Built for the LIO Bench's offline Stretch-ICP Method. Differences from `continuous_trajectory`:
+- Each scan is processed as it arrives, its end being its last point's time (upstream waits for the next scan's header). Per-point time is the float64 absolute `timestamp` field; the cloud's x, y, z and intensity must be float32.
+- The robot frame is the IMU's: `imu_to_lidar` is the only extrinsic and there is no TF, no libpointmatcher_ros and no map, load or save service.
+- Each scan is answered on `icp_odom` (the IMU frame's pose at the scan's last point) and `registered_scan` (the filtered scan deskewed into the map frame), both stamped at the scan's last point.
+- `end_in` (std_msgs/Empty) saves the final map and trajectory when their file names are set, then shuts the node down.
+
 ## Dependencies
 This branch of norlab_icp_mapper_ros requires gtsam to function. In order to install this dependency, follow these steps:
 ```bash

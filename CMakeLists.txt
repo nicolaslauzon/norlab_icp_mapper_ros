@@ -8,22 +8,11 @@ find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
-find_package(std_srvs REQUIRED)
-find_package(tf2_ros REQUIRED)
-find_package(tf2 REQUIRED)
-find_package(libpointmatcher_ros REQUIRED)
-find_package(rosidl_default_generators REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(libpointmatcher REQUIRED)
 find_package(norlab_icp_mapper REQUIRED)
 find_package(GTSAM REQUIRED)
 find_package(TBB REQUIRED)
-
-rosidl_generate_interfaces(${PROJECT_NAME}
-    "srv/SaveTrajectory.srv"
-    "srv/SaveMap.srv"
-    "srv/LoadMap.srv"
-    DEPENDENCIES std_msgs geometry_msgs
-)
 
 include_directories(
     ${norlab_icp_mapper_INCLUDE_DIRS}
@@ -36,20 +25,13 @@ ament_target_dependencies(mapper_node
     std_msgs
     sensor_msgs
     geometry_msgs
-    std_srvs
-    tf2_ros
-    tf2
-    libpointmatcher_ros
+    nav_msgs
 )
 target_link_libraries(mapper_node
     ${norlab_icp_mapper_LIBRARIES}
     gtsam
     TBB::tbb
 )
-
-rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")
-target_link_libraries(mapper_node "${cpp_typesupport_target}")
-ament_export_dependencies(rosidl_default_runtime)
 
 install(TARGETS mapper_node
     DESTINATION lib/${PROJECT_NAME}
