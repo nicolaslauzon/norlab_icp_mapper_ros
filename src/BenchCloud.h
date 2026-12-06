@@ -85,9 +85,10 @@ inline Scan scanFromMessage(const sensor_msgs::msg::PointCloud2& msg)
     double lastTime = -std::numeric_limits<double>::infinity();
     for(size_t i = 0; i < pointCount; ++i)
     {
-        if(std::isfinite(readField<float>(msg, i, x)) && std::isfinite(readField<float>(msg, i, y)) && std::isfinite(readField<float>(msg, i, z)))
+        const double time = readField<double>(msg, i, timestamp);
+        if(std::isfinite(readField<float>(msg, i, x)) && std::isfinite(readField<float>(msg, i, y)) && std::isfinite(readField<float>(msg, i, z)) &&
+           std::isfinite(time))
         {
-            const double time = readField<double>(msg, i, timestamp);
             firstTime = std::min(firstTime, time);
             lastTime = std::max(lastTime, time);
             finitePoints.push_back(i);

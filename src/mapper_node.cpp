@@ -122,9 +122,13 @@ private:
 
     void gotInput(const bench_cloud::Scan& scan)
     {
-        while(!initialRobotPoseIsSet.load())
+        while(rclcpp::ok() && !initialRobotPoseIsSet.load())
         {
             std::this_thread::sleep_for(std::chrono::duration<float>(0.1));
+        }
+        if(!rclcpp::ok())
+        {
+            return;
         }
 
         const rclcpp::Time timeStampAtStartOfScan(scan.startNs, RCL_ROS_TIME);

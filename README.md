@@ -3,10 +3,10 @@ A bridge between norlab_icp_mapper and ROS.
 
 ## lio-bench branch
 Built for the LIO Bench's offline Stretch-ICP Method. Differences from `continuous_trajectory`:
-- Each scan is processed as it arrives, its end being its last point's time (upstream waits for the next scan's header). Per-point time is the float64 absolute `timestamp` field; the cloud's x, y, z and intensity must be float32.
+- Each scan is processed as it arrives, its end being its last point's time (upstream waits for the next scan's header). Per-point time is the float64 absolute `timestamp` field; the cloud's x, y, z must be float32 and its optional intensity any numeric type.
 - The robot frame is the IMU's: `imu_to_lidar` is the only extrinsic and there is no TF, no libpointmatcher_ros and no map, load or save service.
 - Each scan is answered on `icp_odom` (the IMU frame's pose at the scan's last point) and `registered_scan` (the filtered scan deskewed into the map frame), both stamped at the scan's last point.
-- `end_in` (std_msgs/Empty) saves the final map and trajectory when their file names are set, then shuts the node down.
+- `end_in` (std_msgs/Empty) shuts the node down.
 
 ## Dependencies
 This branch of norlab_icp_mapper_ros requires gtsam to function. In order to install this dependency, follow these steps:
@@ -27,8 +27,6 @@ sudo make install
 |            robot_frame            |                                        Frame centered on the robot.                                         |            Any string            |                        "base_link"                         |
 |       initial_map_file_name       |                           Path of the file from which the initial map is loaded.                            |          Any file path           |                             ""                             |
 |        initial_robot_pose         | Transformation matrix in homogeneous coordinates describing the initial pose of the robot in the map frame. |  Any matrix of dimension 3 or 4  | "[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]" |
-|        final_map_file_name        |                              Path of the file in which the final map is saved.                              |          Any file path           |                             ""                             |
-|    final_trajectory_file_name     |                          Path of the file in which the final trajectory is saved.                           |          Any file path           |                             ""                             |
 |            icp_config             |                         Path of the file containing the libpointmatcher icp config.                         |          Any file path           |                             ""                             |
 |       input_filters_config        |                    Path of the file containing the filters applied to the sensor points.                    |          Any file path           |                             ""                             |
 |      map_post_filters_config      |                Path of the file containing the filters applied to the map after the update.                 |          Any file path           |                             ""                             |
@@ -57,73 +55,12 @@ sudo make install
 
 
 ## Node Topics
-|   Name    |                     Description                     |
-| :-------: | :-------------------------------------------------: |
-| points_in |  Topic from which the input points are retrieved.   |
-|    map    |        Topic in which the map is published.         |
-| icp_odom  | Topic in which the corrected odometry is published. |
+|      Name       |                                    Description                                    |
+| :-------------: | :-------------------------------------------------------------------------------: |
+|     imu_in      |                     Topic from which the IMU messages are retrieved.               |
+|    points_in    |                    Topic from which the input points are retrieved.                |
+|     end_in      |                       Topic on which the node is told to shut down.                |
+|    icp_odom     |            Topic in which the IMU frame's pose at each scan's last point is published.    |
+| registered_scan | Topic in which each filtered scan, deskewed into the map frame, is published. |
 
-## Node Services
-|        Name        |          Description          | Parameter Name |               Parameter Description                |
-| :----------------: | :---------------------------: | :------------: | :------------------------------------------------: |
-|      save_map      |    Saves the current map.     |    filename    |    Path of the file in which the map is saved.     |
-|  save_trajectory   | Saves the current trajectory. |    filename    | Path of the file in which the trajectory is saved. |
-| reload_yaml_config | Reload all YAML config files. |                |                                                    |
-
-## Mapper Node Graph
-
-```mermaid
-flowchart LR
-
-/mapper_node[ /mapper_node ]:::main
-
-/points_in([ /points_in<br>sensor_msgs/msg/PointCloud2 ]):::bugged
-/icp_odom([ /icp_odom<br>nav_msgs/msg/Odometry ]):::bugged
-/map([ /map<br>sensor_msgs/msg/PointCloud2 ]):::bugged
-/disable_mapping[/ /disable_mapping<br>std_srvs/srv/Empty \]:::bugged
-/enable_mapping[/ /enable_mapping<br>std_srvs/srv/Empty \]:::bugged
-/load_map[/ /load_map<br>norlab_icp_mapper_ros/srv/LoadMap \]:::bugged
-/reload_yaml_config[/ /reload_yaml_config<br>std_srvs/srv/Empty \]:::bugged
-/save_map[/ /save_map<br>norlab_icp_mapper_ros/srv/SaveMap \]:::bugged
-/save_trajectory[/ /save_trajectory<br>norlab_icp_mapper_ros/srv/SaveTrajectory \]:::bugged
-
-/points_in --> /mapper_node
-/mapper_node --> /icp_odom
-/mapper_node --> /map
-/disable_mapping o-.-o /mapper_node
-/enable_mapping o-.-o /mapper_node
-/load_map o-.-o /mapper_node
-/reload_yaml_config o-.-o /mapper_node
-/save_map o-.-o /mapper_node
-/save_trajectory o-.-o /mapper_node
-
-
-
-subgraph keys[<b>Keys<b/>]
-subgraph nodes[<b><b/>]
-topicb((No connected)):::bugged
-main_node[main]:::main
-end
-subgraph connection[<b><b/>]
-node1[node1]:::node
-node2[node2]:::node
-node1 o-.-o|to server| service[/Service<br>service/Type\]:::service
-service <-.->|to client| node2
-node1 -->|publish| topic([Topic<br>topic/Type]):::topic
-topic -->|subscribe| node2
-node1 o==o|to server| action{{/Action<br>action/Type/}}:::action
-action <==>|to client| node2
-end
-end
-classDef node opacity:0.9,fill:#2A0,stroke:#391,stroke-width:4px,color:#fff
-classDef action opacity:0.9,fill:#66A,stroke:#225,stroke-width:2px,color:#fff
-classDef service opacity:0.9,fill:#3B8062,stroke:#3B6062,stroke-width:2px,color:#fff
-classDef topic opacity:0.9,fill:#852,stroke:#CCC,stroke-width:2px,color:#fff
-classDef main opacity:0.9,fill:#059,stroke:#09F,stroke-width:4px,color:#fff
-classDef bugged opacity:0.9,fill:#933,stroke:#800,stroke-width:2px,color:#fff
-style keys opacity:0.15,fill:#FFF
-style nodes opacity:0.15,fill:#FFF
-style connection opacity:0.15,fill:#FFF
-
-```
 
