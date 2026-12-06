@@ -32,12 +32,38 @@ inline const sensor_msgs::msg::PointField& findField(const sensor_msgs::msg::Poi
     throw std::runtime_error("The point cloud has no field named " + name);
 }
 
+inline void requireDatatype(const sensor_msgs::msg::PointField& field, uint8_t datatype)
+{
+    if(field.datatype != datatype)
+    {
+        throw std::runtime_error("The point cloud field " + field.name + " has PointField datatype " + std::to_string(field.datatype) +
+                                 ", expected " + std::to_string(datatype));
+    }
+}
+
 template<typename T>
 T readField(const sensor_msgs::msg::PointCloud2& msg, size_t pointIndex, const sensor_msgs::msg::PointField& field)
 {
     T value;
     std::memcpy(&value, &msg.data[pointIndex * msg.point_step + field.offset], sizeof(T));
     return value;
+}
+
+inline float readIntensity(const sensor_msgs::msg::PointCloud2& msg, size_t pointIndex, const sensor_msgs::msg::PointField& field)
+{
+    typedef sensor_msgs::msg::PointField Field;
+    switch(field.datatype)
+    {
+        case Field::INT8: return readField<int8_t>(msg, pointIndex, field);
+        case Field::UINT8: return readField<uint8_t>(msg, pointIndex, field);
+        case Field::INT16: return readField<int16_t>(msg, pointIndex, field);
+        case Field::UINT16: return readField<uint16_t>(msg, pointIndex, field);
+        case Field::INT32: return readField<int32_t>(msg, pointIndex, field);
+        case Field::UINT32: return readField<uint32_t>(msg, pointIndex, field);
+        case Field::FLOAT32: return readField<float>(msg, pointIndex, field);
+        case Field::FLOAT64: return readField<double>(msg, pointIndex, field);
+        default: throw std::runtime_error("The point cloud field intensity has the unknown PointField datatype " + std::to_string(field.datatype));
+    }
 }
 
 inline Scan scanFromMessage(const sensor_msgs::msg::PointCloud2& msg)
@@ -47,6 +73,11 @@ inline Scan scanFromMessage(const sensor_msgs::msg::PointCloud2& msg)
     const auto& z = findField(msg, "z");
     const auto& intensity = findField(msg, "intensity");
     const auto& timestamp = findField(msg, "timestamp");
+    for(const auto* coordinate: {&x, &y, &z})
+    {
+        requireDatatype(*coordinate, sensor_msgs::msg::PointField::FLOAT32);
+    }
+    requireDatatype(timestamp, sensor_msgs::msg::PointField::FLOAT64);
 
     const size_t pointCount = msg.width * msg.height;
     std::vector<size_t> finitePoints;
@@ -85,7 +116,7 @@ inline Scan scanFromMessage(const sensor_msgs::msg::PointCloud2& msg)
         points.features(1, column) = readField<float>(msg, i, y);
         points.features(2, column) = readField<float>(msg, i, z);
         points.features(3, column) = 1;
-        intensities(0, column) = readField<float>(msg, i, intensity);
+        intensities(0, column) = readIntensity(msg, i, intensity);
         times(0, column) = static_cast<float>((readField<double>(msg, i, timestamp) - firstTime) * 1e9);
     }
     return {points, std::llround(firstTime * 1e9), std::llround(lastTime * 1e9)};
