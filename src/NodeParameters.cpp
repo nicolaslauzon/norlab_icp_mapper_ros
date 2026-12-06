@@ -14,8 +14,6 @@ void NodeParameters::declareParameters(rclcpp::Node& node)
     node.declare_parameter<std::string>("robot_frame", "base_link");
     node.declare_parameter<std::string>("initial_map_file_name", "");
     node.declare_parameter<std::string>("initial_robot_pose", "");
-    node.declare_parameter<std::string>("final_map_file_name", "");
-    node.declare_parameter<std::string>("final_trajectory_file_name", "");
     node.declare_parameter<std::string>("icp_config", "");
     node.declare_parameter<std::string>("input_filters_config", "");
     node.declare_parameter<std::string>("map_post_filters_config", "");
@@ -50,8 +48,6 @@ void NodeParameters::retrieveParameters(rclcpp::Node& node)
     node.get_parameter("robot_frame", robotFrame);
     node.get_parameter("initial_map_file_name", initialMapFileName);
     node.get_parameter("initial_robot_pose", initialRobotPoseString);
-    node.get_parameter("final_map_file_name", finalMapFileName);
-    node.get_parameter("final_trajectory_file_name", finalTrajectoryFileName);
     node.get_parameter("icp_config", icpConfig);
     node.get_parameter("input_filters_config", inputFiltersConfig);
     node.get_parameter("map_post_filters_config", mapPostFiltersConfig);
@@ -92,20 +88,6 @@ void NodeParameters::validateParameters() const
         }
         ifs.close();
     }
-
-    std::ofstream mapOfs(finalMapFileName.c_str(), std::ios_base::app);
-    if(!finalMapFileName.empty() && !mapOfs.good())
-    {
-        throw std::runtime_error("Invalid final map file: " + finalMapFileName);
-    }
-    mapOfs.close();
-
-    std::ofstream trajectoryOfs(finalTrajectoryFileName.c_str(), std::ios_base::app);
-    if(!finalTrajectoryFileName.empty() && !trajectoryOfs.good())
-    {
-        throw std::runtime_error("Invalid final trajectory file: " + finalTrajectoryFileName);
-    }
-    trajectoryOfs.close();
 
     if(!icpConfig.empty())
     {

@@ -21,8 +21,6 @@ public:
     std::string initialMapFileName;
     std::string initialRobotPoseString;
     PM::TransformationParameters initialRobotPose;
-    std::string finalMapFileName;
-    std::string finalTrajectoryFileName;
     std::string icpConfig;
     std::string inputFiltersConfig;
     std::string mapPostFiltersConfig;

@@ -6,12 +6,10 @@
 #include <nav_msgs/msg/odometry.hpp>
 #include <std_msgs/msg/empty.hpp>
 #include <norlab_icp_mapper/ImuMeasurement.h>
-#include <norlab_icp_mapper/StampedState.h>
 #include <atomic>
 #include <list>
 #include <memory>
 #include <mutex>
-#include <fstream>
 #include <thread>
 
 class MapperNode : public rclcpp::Node
@@ -63,7 +61,6 @@ private:
     std::unique_ptr<NodeParameters> params;
     std::unique_ptr<norlab_icp_mapper::Mapper> mapper;
     std::shared_ptr<PM::Transformation> transformation;
-    std::vector<StampedState> imuTrajectory;
     PM::TransformationParameters robotToMap;
     std::atomic_bool initialRobotPoseIsSet;
     Eigen::Matrix<float, 3, 1> sensorVelocity;
@@ -77,63 +74,8 @@ private:
     std::mutex imuMeasurementsLock;
     std::list<sensor_msgs::msg::Imu> imuMeasurements;
 
-    void saveMap(const std::string& mapFileName)
-    {
-        RCLCPP_INFO(this->get_logger(), "Saving map to %s", mapFileName.c_str());
-        mapper->getMap().save(mapFileName);
-    }
-
-    void appendToImuTrajectory(const std::vector<StampedState>& intraScanLidarTrajectory, const PM::TransformationParameters& imuToLidar,
-                               const std::vector<ImuMeasurement>& intraScanImuMeasurements)
-    {
-        for(unsigned int i = 0; i < intraScanLidarTrajectory.size(); ++i)
-        {
-            Eigen::Matrix<float, 4, 4> currentLidarPose = intraScanLidarTrajectory[i].pose;
-            Eigen::Matrix<float, 3, 1> currentLidarLinearVelocity = intraScanLidarTrajectory[i].velocity;
-            Eigen::Matrix<float, 4, 4> currentImuPose = currentLidarPose * imuToLidar;
-            ImuMeasurement currentImuMeasurement;
-            if(i < intraScanLidarTrajectory.size() - 1)
-            {
-                currentImuMeasurement = intraScanImuMeasurements[i];
-            }
-            else
-            {
-                currentImuMeasurement = intraScanImuMeasurements[intraScanImuMeasurements.size() - 1];
-            }
-            Eigen::Matrix<float, 3, 1> currentAngularVelocity = currentImuPose.topLeftCorner<3, 3>() * currentImuMeasurement.angularVelocity;
-            Eigen::Matrix<float, 3, 1> currentImuLeverArm = currentImuPose.topRightCorner<3, 1>() - currentLidarPose.topRightCorner<3, 1>();
-            Eigen::Matrix<float, 3, 1> currentImuLinearVelocity = currentLidarLinearVelocity + currentAngularVelocity.cross(currentImuLeverArm);
-
-            imuTrajectory.push_back({intraScanLidarTrajectory[i].timeStamp, currentImuPose, currentImuLinearVelocity});
-        }
-    }
-
-    void saveTrajectory(const std::string& trajectoryFileName)
-    {
-        RCLCPP_INFO(this->get_logger(), "Saving trajectory to %s", trajectoryFileName.c_str());
-        std::ofstream trajectoryFile(trajectoryFileName);
-        trajectoryFile << "timestamp,t00,t01,t02,t03,t10,t11,t12,t13,t20,t21,t22,t23,t30,t31,t32,t33,v0,v1,v2" << std::endl;
-        for(const StampedState& state: imuTrajectory)
-        {
-            trajectoryFile << state.timeStamp.time_since_epoch().count() << "," << state.pose(0, 0) << "," << state.pose(0, 1) << "," << state.pose(0, 2) << "," << state.pose(0, 3)
-                           << "," << state.pose(1, 0) << "," << state.pose(1, 1) << "," << state.pose(1, 2) << "," << state.pose(1, 3)
-                           << "," << state.pose(2, 0) << "," << state.pose(2, 1) << "," << state.pose(2, 2) << "," << state.pose(2, 3)
-                           << "," << state.pose(3, 0) << "," << state.pose(3, 1) << "," << state.pose(3, 2) << "," << state.pose(3, 3)
-                           << "," << state.velocity(0) << "," << state.velocity(1) << "," << state.velocity(2) << std::endl;
-        }
-        trajectoryFile.close();
-    }
-
     void endCallback(const std_msgs::msg::Empty&)
     {
-        if(!params->finalMapFileName.empty())
-        {
-            saveMap(params->finalMapFileName);
-        }
-        if(!params->finalTrajectoryFileName.empty())
-        {
-            saveTrajectory(params->finalTrajectoryFileName);
-        }
         rclcpp::shutdown();
     }
 
@@ -198,8 +140,12 @@ private:
             latestImuMeasurementTime = imuMeasurements.back().header.stamp;
             imuMeasurementsLock.unlock();
         }
+        if(!rclcpp::ok())
+        {
+            return;
+        }
 
-        std::vector<ImuMeasurement> cloudImuMeasurements; // contains the IMU measurements ranging from just before this cloud to just before its last point
+        std::vector<ImuMeasurement> cloudImuMeasurements;
         imuMeasurementsLock.lock();
         while(imuMeasurements.size() >= 2 && rclcpp::Time((++imuMeasurements.begin())->header.stamp) <= timeStampAtStartOfScan)
         {
@@ -243,8 +189,6 @@ private:
         sensorVelocity = mapper->getVelocity();
 
         robotToMap = transformation->correctParameters(sensorToMapAtEndOfScan * sensorToRobot.inverse());
-
-        appendToImuTrajectory(mapper->getIntraScanTrajectory(), params->imuToLidar, cloudImuMeasurements);
 
         odomPublisher->publish(odometryMessage(robotToMap, scan.endNs));
         registeredScanPublisher->publish(bench_cloud::registeredScanMessage(mapper->getDeskewedInput(), scan.endNs, "world"));
